@@ -1,0 +1,3054 @@
+{
+  "name": "STV Source-to-Transaction Verification",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "na-0",
+              "name": "Company name",
+              "type": "string",
+              "value": "={{ String($json.body?.company_name ?? $json['Company name'] ?? '').trim() }}"
+            },
+            {
+              "id": "na-1",
+              "name": "Agreement reference",
+              "type": "string",
+              "value": "={{ String($json.body?.agreement_reference ?? $json['Agreement reference'] ?? '').trim() }}"
+            },
+            {
+              "id": "na-2",
+              "name": "Supplier or customer name",
+              "type": "string",
+              "value": "={{ String($json.body?.party_name ?? $json['Supplier or customer name'] ?? '').trim() }}"
+            },
+            {
+              "id": "na-3",
+              "name": "Document category",
+              "type": "string",
+              "value": "={{ $json.body?.document_category ?? $json['Document category'] ?? 'Other' }}"
+            },
+            {
+              "id": "na-4",
+              "name": "Submission notes",
+              "type": "string",
+              "value": "={{ $json.body?.notes ?? $json['Submission notes'] ?? '' }}"
+            },
+            {
+              "id": "na-5",
+              "name": "Signed agreement",
+              "type": "object",
+              "value": "={{ { filename: $json['Signed agreement']?.filename ?? (Object.keys($binary || {})[0] ? $binary[Object.keys($binary)[0]].fileName : '') } }}"
+            },
+            {
+              "id": "na-6",
+              "name": "submission_channel",
+              "type": "string",
+              "value": "={{ $json.body !== undefined ? 'website' : 'form' }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c02",
+      "name": "Normalize Agreement Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        208,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json['Company name'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $json['Agreement reference'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ Object.keys($binary || {}).length > 0 && /pdf/i.test($binary[Object.keys($binary)[0]].mimeType || $binary[Object.keys($binary)[0]].fileName || '') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c03",
+      "name": "Has Required Agreement Fields?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        192,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "NJLg6VCLaVXlwiOL",
+          "cachedResultName": "stv_source_documents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "agreement_reference",
+              "condition": "ilike",
+              "keyValue": "={{ $json['Agreement reference'] }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c05",
+      "name": "Check Duplicate Agreement",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        416,
+        112
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.source_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c06",
+      "name": "Agreement Already Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        640,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"DUPLICATE_AGREEMENT\", \"message\": \"An agreement with this reference already exists. No new record was created.\", \"agreement_reference\": $('Normalize Agreement Fields').first().json['Agreement reference'], \"existing_source_id\": $json.source_id } }}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c07",
+      "name": "Respond Duplicate Agreement",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        864,
+        16
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const i = $('Normalize Agreement Fields').first();\nreturn [{ json: i.json, binary: i.binary }];"
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c08",
+      "name": "Restore Agreement Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "={{ Object.keys($binary)[0] }}",
+        "options": {}
+      },
+      "id": "b78568a2-2ea7-4204-9c4d-b736718e5479",
+      "name": "Extract Document Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        736,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.text }}",
+        "attributes": {
+          "attributes": [
+            {
+              "name": "agreement_reference",
+              "description": "Agreement or document reference number exactly as written. Empty if absent."
+            },
+            {
+              "name": "counterparty",
+              "description": "Supplier or customer named in the agreement. Empty if absent."
+            },
+            {
+              "name": "agreement_date",
+              "description": "Agreement date in YYYY-MM-DD if available, otherwise empty."
+            },
+            {
+              "name": "currency",
+              "description": "ISO currency code of the agreed amount (e.g. USD). Empty if absent."
+            },
+            {
+              "name": "total_contract_value",
+              "type": "number",
+              "description": "Total contract value. Omit if not stated."
+            },
+            {
+              "name": "amount_due",
+              "type": "number",
+              "description": "Amount currently due or payable for this transaction under the agreement (single payment or the relevant installment). Omit if not stated. Never copy the total value here unless the agreement says it is due in one payment."
+            },
+            {
+              "name": "payment_terms",
+              "description": "Payment terms, schedule, installments and due dates as written. Empty if absent."
+            },
+            {
+              "name": "signature_visible",
+              "description": "Answer Yes, No or Unclear: is a signature or signature block with names visibly present in the text. Do not claim legal authenticity."
+            },
+            {
+              "name": "missing_information",
+              "description": "Important items that are missing or unreadable, such as signature, dates, amounts. Empty if none."
+            }
+          ]
+        },
+        "options": {
+          "systemPromptTemplate": "You extract contractual data from agreement text for an accounting verification system. Extract only what is literally stated. Never invent, estimate or infer missing values; leave them empty instead."
+        }
+      },
+      "id": "7bd1efbf-67c3-4fe7-9de4-2677a9a1e845",
+      "name": "Extract Contract Terms",
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "maxOutputTokens": 8192,
+          "temperature": 0
+        }
+      },
+      "id": "9d33d20e-c4cb-4987-b7ba-c981c925982f",
+      "name": "Gemini Extraction Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "buildSource-0",
+              "name": "source_id",
+              "type": "string",
+              "value": "={{ 'SRC-' + $now.toFormat('yyyyLLddHHmmss') }}"
+            },
+            {
+              "id": "buildSource-1",
+              "name": "agreement_reference",
+              "type": "string",
+              "value": "={{ ($('Normalize Agreement Fields').item.json['Agreement reference'] || $json.output.agreement_reference || '').trim() }}"
+            },
+            {
+              "id": "buildSource-2",
+              "name": "company_name",
+              "type": "string",
+              "value": "={{ $('Normalize Agreement Fields').item.json['Company name'] }}"
+            },
+            {
+              "id": "buildSource-3",
+              "name": "counterparty",
+              "type": "string",
+              "value": "={{ $('Normalize Agreement Fields').item.json['Supplier or customer name'] || $json.output.counterparty || '' }}"
+            },
+            {
+              "id": "buildSource-4",
+              "name": "document_category",
+              "type": "string",
+              "value": "={{ $('Normalize Agreement Fields').item.json['Document category'] }}"
+            },
+            {
+              "id": "buildSource-5",
+              "name": "original_filename",
+              "type": "string",
+              "value": "={{ $('Normalize Agreement Fields').item.json['Signed agreement'].filename }}"
+            },
+            {
+              "id": "buildSource-6",
+              "name": "agreement_date",
+              "type": "string",
+              "value": "={{ $json.output.agreement_date || '' }}"
+            },
+            {
+              "id": "buildSource-7",
+              "name": "currency",
+              "type": "string",
+              "value": "={{ ($json.output.currency || '').toUpperCase() }}"
+            },
+            {
+              "id": "buildSource-8",
+              "name": "expected_amount",
+              "type": "number",
+              "value": "={{ Number($json.output.amount_due || $json.output.total_contract_value || 0) }}"
+            },
+            {
+              "id": "buildSource-9",
+              "name": "payment_terms",
+              "type": "string",
+              "value": "={{ $json.output.payment_terms || '' }}"
+            },
+            {
+              "id": "buildSource-10",
+              "name": "signature_present",
+              "type": "string",
+              "value": "={{ $json.output.signature_visible || 'Unclear' }}"
+            },
+            {
+              "id": "buildSource-11",
+              "name": "extraction_json",
+              "type": "string",
+              "value": "={{ JSON.stringify($json.output) }}"
+            },
+            {
+              "id": "buildSource-12",
+              "name": "extracted_text",
+              "type": "string",
+              "value": "={{ $('Extract Document Text').item.json.text }}"
+            },
+            {
+              "id": "buildSource-13",
+              "name": "submission_notes",
+              "type": "string",
+              "value": "={{ $('Normalize Agreement Fields').item.json['Submission notes'] || '' }}"
+            },
+            {
+              "id": "buildSource-14",
+              "name": "status",
+              "type": "string",
+              "value": "={{ ($json.output.amount_due || $json.output.total_contract_value) && $json.output.currency ? 'READY FOR TRANSACTION MATCHING' : 'REQUIRES HUMAN REVIEW' }}"
+            },
+            {
+              "id": "buildSource-15",
+              "name": "submitted_at",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "82e8e90a-d5e7-45a3-add2-75c1914e6b97",
+      "name": "Build Source Record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1312,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "NJLg6VCLaVXlwiOL",
+          "cachedResultName": "stv_source_documents"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source_id": "={{ $json.source_id }}",
+            "agreement_reference": "={{ $json.agreement_reference }}",
+            "company_name": "={{ $json.company_name }}",
+            "counterparty": "={{ $json.counterparty }}",
+            "document_category": "={{ $json.document_category }}",
+            "original_filename": "={{ $json.original_filename }}",
+            "agreement_date": "={{ $json.agreement_date }}",
+            "currency": "={{ $json.currency }}",
+            "expected_amount": "={{ $json.expected_amount }}",
+            "payment_terms": "={{ $json.payment_terms }}",
+            "signature_present": "={{ $json.signature_present }}",
+            "extraction_json": "={{ $json.extraction_json }}",
+            "extracted_text": "={{ $json.extracted_text }}",
+            "submission_notes": "={{ $json.submission_notes }}",
+            "status": "={{ $json.status }}",
+            "submitted_at": "={{ $json.submitted_at }}"
+          },
+          "schema": [
+            {
+              "id": "source_id",
+              "displayName": "source_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "agreement_reference",
+              "displayName": "agreement_reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "counterparty",
+              "displayName": "counterparty",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "document_category",
+              "displayName": "document_category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "original_filename",
+              "displayName": "original_filename",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "agreement_date",
+              "displayName": "agreement_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expected_amount",
+              "displayName": "expected_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_terms",
+              "displayName": "payment_terms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "signature_present",
+              "displayName": "signature_present",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "extraction_json",
+              "displayName": "extraction_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "extracted_text",
+              "displayName": "extracted_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "submission_notes",
+              "displayName": "submission_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "submitted_at",
+              "displayName": "submitted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cb88c794-e991-4eb3-af03-97a981fdc040",
+      "name": "Store Source Record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1536,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"AGREEMENT_STORED\", \"message\": \"Agreement received and stored as a source record. Review the extracted terms before relying on them.\", \"source_id\": $('Build Source Record').first().json.source_id, \"agreement_reference\": $('Build Source Record').first().json.agreement_reference, \"company_name\": $('Build Source Record').first().json.company_name, \"counterparty\": $('Build Source Record').first().json.counterparty, \"agreement_date\": $('Build Source Record').first().json.agreement_date, \"currency\": $('Build Source Record').first().json.currency, \"expected_amount\": $('Build Source Record').first().json.expected_amount, \"signature_present\": $('Build Source Record').first().json.signature_present, \"original_filename\": $('Build Source Record').first().json.original_filename, \"record_status\": $('Build Source Record').first().json.status } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c09",
+      "name": "Respond Agreement Stored",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1520,
+        16
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"INVALID_REQUEST\", \"message\": \"company_name, agreement_reference and a PDF file are required. No record was created.\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c04",
+      "name": "Respond Invalid Agreement",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        416,
+        304
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "stv-agreement-upload",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://axelisctrl.github.io",
+          "binaryPropertyName": "agreement_file"
+        }
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c01",
+      "name": "Agreement Upload Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -304,
+        -16
+      ],
+      "webhookId": "b7d2e4f1-3a6c-4d88-8e22-1c4f9a7d2e02"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "buildTxn-0",
+              "name": "transaction_id",
+              "type": "string",
+              "value": "={{ 'TXN-' + $now.toFormat('yyyyLLddHHmmss') }}"
+            },
+            {
+              "id": "buildTxn-1",
+              "name": "transaction_reference",
+              "type": "string",
+              "value": "={{ ($json['Transaction reference'] || '').trim() }}"
+            },
+            {
+              "id": "buildTxn-2",
+              "name": "company_name",
+              "type": "string",
+              "value": "={{ $json['Company name'] }}"
+            },
+            {
+              "id": "buildTxn-3",
+              "name": "counterparty",
+              "type": "string",
+              "value": "={{ $json['Supplier or customer name'] }}"
+            },
+            {
+              "id": "buildTxn-4",
+              "name": "description",
+              "type": "string",
+              "value": "={{ $json['Transaction description'] }}"
+            },
+            {
+              "id": "buildTxn-5",
+              "name": "agreement_reference",
+              "type": "string",
+              "value": "={{ ($json['Agreement reference'] || '').trim() }}"
+            },
+            {
+              "id": "buildTxn-6",
+              "name": "amount",
+              "type": "number",
+              "value": "={{ Number($json['Transaction amount'] || 0) }}"
+            },
+            {
+              "id": "buildTxn-7",
+              "name": "tax_amount",
+              "type": "number",
+              "value": "={{ Number($json['Tax amount'] || 0) }}"
+            },
+            {
+              "id": "buildTxn-8",
+              "name": "total_amount",
+              "type": "number",
+              "value": "={{ Number($json['Transaction amount'] || 0) + Number($json['Tax amount'] || 0) }}"
+            },
+            {
+              "id": "buildTxn-9",
+              "name": "currency",
+              "type": "string",
+              "value": "={{ ($json['Currency'] || '').trim().toUpperCase() }}"
+            },
+            {
+              "id": "buildTxn-10",
+              "name": "transaction_date",
+              "type": "string",
+              "value": "={{ $json['Transaction date'] || '' }}"
+            },
+            {
+              "id": "buildTxn-11",
+              "name": "payment_due_date",
+              "type": "string",
+              "value": "={{ $json['Payment due date'] || '' }}"
+            },
+            {
+              "id": "buildTxn-12",
+              "name": "transaction_type",
+              "type": "string",
+              "value": "={{ $json['Transaction type'] || '' }}"
+            },
+            {
+              "id": "buildTxn-13",
+              "name": "payment_method",
+              "type": "string",
+              "value": "={{ $json['Payment method'] || '' }}"
+            },
+            {
+              "id": "buildTxn-14",
+              "name": "account_category",
+              "type": "string",
+              "value": "={{ $json['Accounting account or category'] || '' }}"
+            },
+            {
+              "id": "buildTxn-15",
+              "name": "submitted_by",
+              "type": "string",
+              "value": "={{ $json['Submitted by'] || '' }}"
+            },
+            {
+              "id": "buildTxn-16",
+              "name": "status",
+              "type": "string",
+              "value": "=PENDING VERIFICATION"
+            },
+            {
+              "id": "buildTxn-17",
+              "name": "matched_source_id",
+              "type": "string",
+              "value": "="
+            },
+            {
+              "id": "buildTxn-18",
+              "name": "submitted_at",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ea925bcd-65e4-40cf-856f-73e1aeca94fa",
+      "name": "Build Transaction Record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        496,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ubWHKR1xq17lnuzD",
+          "cachedResultName": "stv_transactions"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "transaction_id": "={{ $json.transaction_id }}",
+            "transaction_reference": "={{ $json.transaction_reference }}",
+            "company_name": "={{ $json.company_name }}",
+            "counterparty": "={{ $json.counterparty }}",
+            "description": "={{ $json.description }}",
+            "agreement_reference": "={{ $json.agreement_reference }}",
+            "amount": "={{ $json.amount }}",
+            "tax_amount": "={{ $json.tax_amount }}",
+            "total_amount": "={{ $json.total_amount }}",
+            "currency": "={{ $json.currency }}",
+            "transaction_date": "={{ $json.transaction_date }}",
+            "payment_due_date": "={{ $json.payment_due_date }}",
+            "transaction_type": "={{ $json.transaction_type }}",
+            "payment_method": "={{ $json.payment_method }}",
+            "account_category": "={{ $json.account_category }}",
+            "submitted_by": "={{ $json.submitted_by }}",
+            "status": "={{ $json.status }}",
+            "matched_source_id": "={{ $json.matched_source_id }}",
+            "submitted_at": "={{ $json.submitted_at }}"
+          },
+          "schema": [
+            {
+              "id": "transaction_id",
+              "displayName": "transaction_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transaction_reference",
+              "displayName": "transaction_reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "counterparty",
+              "displayName": "counterparty",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "agreement_reference",
+              "displayName": "agreement_reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tax_amount",
+              "displayName": "tax_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transaction_date",
+              "displayName": "transaction_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_due_date",
+              "displayName": "payment_due_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transaction_type",
+              "displayName": "transaction_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_method",
+              "displayName": "payment_method",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "account_category",
+              "displayName": "account_category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "submitted_by",
+              "displayName": "submitted_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "matched_source_id",
+              "displayName": "matched_source_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "submitted_at",
+              "displayName": "submitted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6a90f885-c0d8-4572-b49a-efaaa50a8135",
+      "name": "Store Transaction",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ubWHKR1xq17lnuzD",
+          "cachedResultName": "stv_transactions"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "transaction_reference",
+              "keyValue": "={{ $('Build Transaction Record').item.json.transaction_reference }}"
+            }
+          ]
+        },
+        "limit": 20
+      },
+      "id": "bede41a8-c940-411a-b33b-d5bce72c956f",
+      "name": "Check Duplicate Transactions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        944,
+        432
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "NJLg6VCLaVXlwiOL",
+          "cachedResultName": "stv_source_documents"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "agreement_reference",
+              "condition": "ilike",
+              "keyValue": "={{ $('Build Transaction Record').item.json.agreement_reference }}"
+            }
+          ]
+        },
+        "limit": 20
+      },
+      "id": "56be7917-a724-4e94-ae77-a15ebaef4420",
+      "name": "Find Source Agreement",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1168,
+        432
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const txn = $('Build Transaction Record').first().json;\nconst dupRows = $('Check Duplicate Transactions').all().map(i => i.json).filter(j => j.transaction_id && j.transaction_id !== txn.transaction_id);\nconst rows = $input.all().map(i => i.json).filter(j => j.source_id);\nconst norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');\nconst normName = s => String(s || '').toLowerCase().replace(/\\b(ltd|llc|inc|co|corp|sal|sarl|company|limited|the)\\b/g, '').replace(/[^a-z0-9]/g, '');\nconst round2 = n => Math.round(n * 100) / 100;\nconst stamp = new Date().toISOString().replace(/\\D/g, '').slice(0, 14);\nconst findings = [];\nconst add = (category, description, evidence) => findings.push({ category, description, evidence });\n\nconst exact = rows.filter(r => norm(r.agreement_reference) === norm(txn.agreement_reference));\nlet matchResult;\nlet source = null;\nif (exact.length === 1) { matchResult = 'MATCHED'; source = exact[0]; }\nelse if (rows.length > 0) { matchResult = 'MATCHING REQUIRED - HUMAN REVIEW'; }\nelse { matchResult = 'UNMATCHED TRANSACTION - SOURCE DOCUMENT NOT FOUND'; }\n\nlet expected = 0;\nlet difference = null;\nlet differenceText = 'not comparable';\n\nif (dupRows.length > 0) {\n  add('POSSIBLE DUPLICATE TRANSACTION', 'Another stored transaction has the same reference.', 'Transaction reference ' + txn.transaction_reference + ' also appears in: ' + dupRows.map(r => r.transaction_id).join(', '));\n}\n\nif (!source) {\n  const cand = rows.map(r => r.source_id + ' (' + r.agreement_reference + ', ' + r.counterparty + ')').join('; ');\n  add('UNMATCHED TRANSACTION', matchResult === 'MATCHED' ? '' : (rows.length ? 'Several or inexact source records resemble this agreement reference; a person must identify the right one.' : 'No source agreement was found for agreement reference ' + txn.agreement_reference + '.'), rows.length ? 'Candidate source records: ' + cand : 'Agreement reference searched: ' + txn.agreement_reference);\n} else {\n  expected = Number(source.expected_amount) || 0;\n  const srcCur = String(source.currency || '').toUpperCase();\n  const txnCur = String(txn.currency || '').toUpperCase();\n  const docIssues = [];\n  if (!srcCur) docIssues.push('currency not extracted');\n  if (!expected) docIssues.push('expected amount not extracted');\n  if (/^no/i.test(String(source.signature_present || ''))) docIssues.push('no signature visible in the scanned text');\n  if (/unclear/i.test(String(source.signature_present || ''))) docIssues.push('signature presence unclear');\n  if (source.status !== 'READY FOR TRANSACTION MATCHING') docIssues.push('source record status is ' + source.status);\n  if (docIssues.length) add('INCOMPLETE DOCUMENTATION', 'The source agreement has gaps: ' + docIssues.join('; ') + '.', 'Source ID ' + source.source_id + ', file ' + source.original_filename);\n\n  if (srcCur && txnCur && srcCur !== txnCur) {\n    add('CURRENCY MISMATCH', 'Agreement currency ' + srcCur + ' differs from transaction currency ' + txnCur + '. No amount comparison was made without an approved exchange rate and conversion date.', 'Agreement ' + srcCur + ' vs transaction ' + txnCur);\n  } else if (expected) {\n    difference = round2(Number(txn.total_amount) - expected);\n    differenceText = String(difference);\n    if (Math.abs(difference) > 0.005) {\n      const kind = difference > 0 ? 'exceeds' : 'is below';\n      add('AMOUNT MISMATCH', 'The recorded amount ' + kind + ' the expected amount by ' + Math.abs(difference) + ' ' + txnCur + '. It may reflect a partial payment, installment, tax or discount that the accountant should confirm.', 'Expected ' + expected + ' (agreement) vs recorded ' + txn.total_amount + ' (amount ' + txn.amount + ' + tax ' + txn.tax_amount + '); difference = recorded - expected = ' + difference);\n    }\n  }\n\n  const a = normName(source.counterparty);\n  const b = normName(txn.counterparty);\n  if (a && b && a !== b && !a.includes(b) && !b.includes(a)) {\n    add('SUPPLIER OR CUSTOMER MISMATCH', 'The counterparty on the transaction does not match the agreement.', 'Agreement: ' + source.counterparty + ' vs transaction: ' + txn.counterparty);\n  }\n  const c = normName(source.company_name);\n  const d = normName(txn.company_name);\n  if (c && d && c !== d && !c.includes(d) && !d.includes(c)) {\n    add('SUPPLIER OR CUSTOMER MISMATCH', 'The company name on the transaction does not match the agreement.', 'Agreement company: ' + source.company_name + ' vs transaction company: ' + txn.company_name);\n  }\n  const ad = Date.parse(source.agreement_date);\n  const td = Date.parse(txn.transaction_date);\n  if (!isNaN(ad) && !isNaN(td) && td < ad) {\n    add('DATE DISCREPANCY', 'The transaction date is earlier than the agreement date.', 'Agreement date ' + source.agreement_date + ' vs transaction date ' + txn.transaction_date);\n  }\n}\n\nconst cats = [...new Set(findings.map(f => f.category))];\nlet status;\nif (source && findings.length === 0) status = 'VERIFIED';\nelse if (!source && matchResult.startsWith('UNMATCHED')) status = 'UNMATCHED TRANSACTION';\nelse if (!source) status = 'PENDING HUMAN REVIEW';\nelse if (cats.length === 1 && cats[0] === 'INCOMPLETE DOCUMENTATION') status = 'INCOMPLETE';\nelse status = 'DISCREPANCY DETECTED';\n\nconst high = ['AMOUNT MISMATCH', 'CURRENCY MISMATCH', 'POSSIBLE DUPLICATE TRANSACTION', 'UNMATCHED TRANSACTION', 'SUPPLIER OR CUSTOMER MISMATCH'];\nconst severity = findings.length === 0 ? 'NONE' : (cats.some(c => high.includes(c)) ? 'HIGH' : 'MEDIUM');\nconst evidence = findings.length ? 'FINDINGS\\n' + findings.map((f, i) => (i + 1) + '. ' + f.category + ': ' + f.description + '\\n   Evidence: ' + f.evidence).join('\\n') : 'No discrepancy identified in the applicable checks (amount, currency, party, date, duplicate, documentation).';\n\nreturn [{ json: {\n  alert_id: 'ALT-' + stamp,\n  transaction_id: txn.transaction_id,\n  transaction_reference: txn.transaction_reference,\n  transaction_date: txn.transaction_date,\n  source_id: source ? source.source_id : '',\n  source_counterparty: source ? source.counterparty : '',\n  agreement_reference: txn.agreement_reference,\n  counterparty: txn.counterparty,\n  expected_amount: expected,\n  actual_amount: Number(txn.total_amount) || 0,\n  currency: source ? String(source.currency || '').toUpperCase() : String(txn.currency || '').toUpperCase(),\n  txn_currency: txn.currency,\n  difference: difference === null ? 0 : difference,\n  difference_text: differenceText,\n  match_result: matchResult,\n  findings,\n  findings_json: JSON.stringify(findings),\n  alert_categories: cats.join(', '),\n  severity,\n  verification_status: status,\n  evidence_text: evidence,\n  verified_at: new Date().toISOString()\n} }];\n"
+      },
+      "id": "7343bd30-2dbb-4324-8aa4-e4ef4c56d086",
+      "name": "Match and Compare",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write the explanation for the accountant based ONLY on this verification result.\n\n{{ JSON.stringify($json) }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are the STV (Source-to-Transaction Verification) assistant writing for an accountant. The numeric comparison has already been computed deterministically: never recalculate, change or round any number, status or category. Explain each finding in plain professional language with its evidence. Separate: facts taken from documents, calculations performed by the system, your interpretation, and unverified items. Do not invent evidence, references or quotations. Do not claim a signature is legally authentic. Never recommend taking an accounting action yourself: only recommend what the accountant should review or request. Output plain text, maximum 250 words, no markdown."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "f1d3d10a-9b5d-4d0b-98d1-6cef3383700c",
+      "name": "Explain Findings",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1248,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "maxOutputTokens": 4096,
+          "temperature": 0.2
+        }
+      },
+      "id": "1d241284-51ae-4a2b-a2ef-644043cf039f",
+      "name": "Gemini Explanation Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1328,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "composeVerification-0",
+              "name": "alert_id",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.alert_id }}"
+            },
+            {
+              "id": "composeVerification-1",
+              "name": "transaction_id",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.transaction_id }}"
+            },
+            {
+              "id": "composeVerification-2",
+              "name": "source_id",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.source_id }}"
+            },
+            {
+              "id": "composeVerification-3",
+              "name": "agreement_reference",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.agreement_reference }}"
+            },
+            {
+              "id": "composeVerification-4",
+              "name": "counterparty",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.counterparty }}"
+            },
+            {
+              "id": "composeVerification-5",
+              "name": "expected_amount",
+              "type": "number",
+              "value": "={{ $('Match and Compare').item.json.expected_amount }}"
+            },
+            {
+              "id": "composeVerification-6",
+              "name": "actual_amount",
+              "type": "number",
+              "value": "={{ $('Match and Compare').item.json.actual_amount }}"
+            },
+            {
+              "id": "composeVerification-7",
+              "name": "currency",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.currency }}"
+            },
+            {
+              "id": "composeVerification-8",
+              "name": "difference",
+              "type": "number",
+              "value": "={{ $('Match and Compare').item.json.difference }}"
+            },
+            {
+              "id": "composeVerification-9",
+              "name": "findings_json",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.findings_json }}"
+            },
+            {
+              "id": "composeVerification-10",
+              "name": "alert_categories",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.alert_categories }}"
+            },
+            {
+              "id": "composeVerification-11",
+              "name": "severity",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.severity }}"
+            },
+            {
+              "id": "composeVerification-12",
+              "name": "verification_status",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.verification_status }}"
+            },
+            {
+              "id": "composeVerification-13",
+              "name": "review_status",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.verification_status === 'VERIFIED' ? 'NOT REQUIRED' : 'PENDING REVIEW' }}"
+            },
+            {
+              "id": "composeVerification-14",
+              "name": "reviewer",
+              "type": "string",
+              "value": "="
+            },
+            {
+              "id": "composeVerification-15",
+              "name": "review_notes",
+              "type": "string",
+              "value": "="
+            },
+            {
+              "id": "composeVerification-16",
+              "name": "verified_at",
+              "type": "string",
+              "value": "={{ $('Match and Compare').item.json.verified_at }}"
+            },
+            {
+              "id": "composeVerification-17",
+              "name": "reviewed_at",
+              "type": "string",
+              "value": "="
+            },
+            {
+              "id": "composeVerification-18",
+              "name": "report_text",
+              "type": "string",
+              "value": "=STV VERIFICATION REPORT\nAlert ID: {{ $('Match and Compare').item.json.alert_id }}\nVerified at: {{ $('Match and Compare').item.json.verified_at }}\n\nSOURCE DOCUMENT\nSource ID: {{ $('Match and Compare').item.json.source_id || 'not found' }}\nAgreement reference: {{ $('Match and Compare').item.json.agreement_reference }}\nSupplier or customer: {{ $('Match and Compare').item.json.source_counterparty || 'n/a' }}\nAgreement amount: {{ $('Match and Compare').item.json.expected_amount }} {{ $('Match and Compare').item.json.currency }}\n\nSUBMITTED TRANSACTION\nTransaction ID: {{ $('Match and Compare').item.json.transaction_id }}\nReference: {{ $('Match and Compare').item.json.transaction_reference }}\nDate: {{ $('Match and Compare').item.json.transaction_date }}\nRecorded amount: {{ $('Match and Compare').item.json.actual_amount }} {{ $('Match and Compare').item.json.txn_currency }}\nSupplier or customer: {{ $('Match and Compare').item.json.counterparty }}\n\nVERIFICATION\nMatching result: {{ $('Match and Compare').item.json.match_result }}\nExpected amount: {{ $('Match and Compare').item.json.expected_amount }}\nActual amount: {{ $('Match and Compare').item.json.actual_amount }}\nDifference: {{ $('Match and Compare').item.json.difference_text }}\n\nALERT\nCategories: {{ $('Match and Compare').item.json.alert_categories || 'none' }}\nSeverity: {{ $('Match and Compare').item.json.severity }}\n\n{{ $('Match and Compare').item.json.evidence_text }}\n\nEXPLANATION\n{{ $json.text }}\n\nFINAL STATUS: {{ $('Match and Compare').item.json.verification_status }}\nApproval status: Pending accountant review. STV never changes accounting records."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a5820d1d-ab57-427f-848b-2cdd0c009b8b",
+      "name": "Compose Verification Record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1600,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "frxYgbyZCtjGFHsb",
+          "cachedResultName": "stv_verifications"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "alert_id": "={{ $json.alert_id }}",
+            "transaction_id": "={{ $json.transaction_id }}",
+            "source_id": "={{ $json.source_id }}",
+            "agreement_reference": "={{ $json.agreement_reference }}",
+            "counterparty": "={{ $json.counterparty }}",
+            "expected_amount": "={{ $json.expected_amount }}",
+            "actual_amount": "={{ $json.actual_amount }}",
+            "currency": "={{ $json.currency }}",
+            "difference": "={{ $json.difference }}",
+            "findings_json": "={{ $json.findings_json }}",
+            "alert_categories": "={{ $json.alert_categories }}",
+            "severity": "={{ $json.severity }}",
+            "verification_status": "={{ $json.verification_status }}",
+            "review_status": "={{ $json.review_status }}",
+            "reviewer": "={{ $json.reviewer }}",
+            "review_notes": "={{ $json.review_notes }}",
+            "verified_at": "={{ $json.verified_at }}",
+            "reviewed_at": "={{ $json.reviewed_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "alert_id",
+              "displayName": "alert_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "transaction_id",
+              "displayName": "transaction_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "source_id",
+              "displayName": "source_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "agreement_reference",
+              "displayName": "agreement_reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "counterparty",
+              "displayName": "counterparty",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "expected_amount",
+              "displayName": "expected_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "actual_amount",
+              "displayName": "actual_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "difference",
+              "displayName": "difference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "findings_json",
+              "displayName": "findings_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "alert_categories",
+              "displayName": "alert_categories",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "verification_status",
+              "displayName": "verification_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "review_status",
+              "displayName": "review_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reviewer",
+              "displayName": "reviewer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "review_notes",
+              "displayName": "review_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "verified_at",
+              "displayName": "verified_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "reviewed_at",
+              "displayName": "reviewed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "cba3f1b7-f82f-46ce-b70b-4d3e1f5209b5",
+      "name": "Store Verification Result",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1824,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"status\": $('Compose Verification Record').first().json.verification_status,\n  \"message\": $('Compose Verification Record').first().json.verification_status === 'VERIFIED' ? 'Transaction verified against the source agreement.' : 'Transaction recorded. Accountant review is required: ' + $('Match and Compare').first().json.alert_categories,\n  \"transaction_reference\": $('Match and Compare').first().json.transaction_reference,\n  \"transaction_id\": $('Match and Compare').first().json.transaction_id,\n  \"agreement_reference\": $('Match and Compare').first().json.agreement_reference,\n  \"source_id\": $('Match and Compare').first().json.source_id,\n  \"agreement_amount\": $('Match and Compare').first().json.expected_amount,\n  \"transaction_amount\": $('Match and Compare').first().json.actual_amount,\n  \"currency\": $('Match and Compare').first().json.currency,\n  \"discrepancy\": $('Match and Compare').first().json.difference,\n  \"severity\": $('Match and Compare').first().json.severity,\n  \"alert_categories\": $('Match and Compare').first().json.alert_categories,\n  \"alert_id\": $('Match and Compare').first().json.alert_id\n} }}",
+        "options": {}
+      },
+      "id": "55c6e51c-02b8-4a1d-a48c-b9f88e53cf12",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2048,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ubWHKR1xq17lnuzD",
+          "cachedResultName": "stv_transactions"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "transaction_id",
+              "keyValue": "={{ $('Compose Verification Record').item.json.transaction_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Compose Verification Record').item.json.verification_status }}",
+            "matched_source_id": "={{ $('Compose Verification Record').item.json.source_id }}"
+          },
+          "schema": [
+            {
+              "id": "transaction_id",
+              "displayName": "transaction_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transaction_reference",
+              "displayName": "transaction_reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "counterparty",
+              "displayName": "counterparty",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "agreement_reference",
+              "displayName": "agreement_reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tax_amount",
+              "displayName": "tax_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transaction_date",
+              "displayName": "transaction_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_due_date",
+              "displayName": "payment_due_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transaction_type",
+              "displayName": "transaction_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_method",
+              "displayName": "payment_method",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "account_category",
+              "displayName": "account_category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "submitted_by",
+              "displayName": "submitted_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "matched_source_id",
+              "displayName": "matched_source_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "submitted_at",
+              "displayName": "submitted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c9c1f3dd-3b9a-417f-9f74-6bb0efc29b2f",
+      "name": "Update Transaction Status",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2272,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Compose Verification Record').item.json.verification_status }}",
+              "rightValue": "VERIFIED",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "34019eea-e3ae-425a-ac37-9c4e87225d51",
+      "name": "Needs Accountant Review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2496,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "REPLACE_WITH_ACCOUNTANT_EMAIL",
+        "subject": "={{ 'STV ALERT ' + $('Compose Verification Record').item.json.alert_id + ' - ' + $('Compose Verification Record').item.json.verification_status + ' - ' + $('Compose Verification Record').item.json.agreement_reference }}",
+        "emailType": "text",
+        "message": "={{ $('Compose Verification Record').item.json.report_text + '\\n\\nACCOUNTANT REVIEW\\nOpen the review form to approve, reject, or request more information: ' + $execution.resumeFormUrl }}",
+        "options": {}
+      },
+      "id": "23b70662-d8c0-4458-9534-fc35dbaf8bcf",
+      "name": "Send Review Request",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1552,
+        336
+      ],
+      "webhookId": "819167cb-ceed-4f47-b2f7-5e572505f138"
+    },
+    {
+      "parameters": {
+        "resume": "form",
+        "formTitle": "STV - Accountant Review",
+        "formDescription": "={{ 'Alert ' + $('Compose Verification Record').item.json.alert_id + ' | ' + $('Compose Verification Record').item.json.verification_status + ' | Agreement ' + $('Compose Verification Record').item.json.agreement_reference + ' | Expected ' + $('Compose Verification Record').item.json.expected_amount + ' vs actual ' + $('Compose Verification Record').item.json.actual_amount + ' ' + $('Compose Verification Record').item.json.currency + ' | Categories: ' + $('Compose Verification Record').item.json.alert_categories }}",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve finding"
+                  },
+                  {
+                    "option": "Reject finding"
+                  },
+                  {
+                    "option": "Request additional documents"
+                  },
+                  {
+                    "option": "Request transaction correction"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Reviewer name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Review notes",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Decision recorded in the STV audit trail."
+            }
+          }
+        }
+      },
+      "id": "93ec73b3-dcda-4bf8-aa83-7c923a2d17b6",
+      "name": "Accountant Review",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1776,
+        336
+      ],
+      "webhookId": "d9301829-7d31-46a4-b838-dcff3a181298"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "frxYgbyZCtjGFHsb",
+          "cachedResultName": "stv_verifications"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "alert_id",
+              "keyValue": "={{ $('Compose Verification Record').item.json.alert_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "review_status": "={{ ({'Approve finding':'APPROVED','Reject finding':'REJECTED','Request additional documents':'ADDITIONAL INFORMATION REQUIRED','Request transaction correction':'CORRECTIVE ACTION REQUESTED'})[$('Accountant Review').item.json['Decision']] }}",
+            "reviewer": "={{ $('Accountant Review').item.json['Reviewer name'] }}",
+            "review_notes": "={{ $('Accountant Review').item.json['Review notes'] || '' }}",
+            "reviewed_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "alert_id",
+              "displayName": "alert_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transaction_id",
+              "displayName": "transaction_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_id",
+              "displayName": "source_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "agreement_reference",
+              "displayName": "agreement_reference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "counterparty",
+              "displayName": "counterparty",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expected_amount",
+              "displayName": "expected_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "actual_amount",
+              "displayName": "actual_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "difference",
+              "displayName": "difference",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "findings_json",
+              "displayName": "findings_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "alert_categories",
+              "displayName": "alert_categories",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "verification_status",
+              "displayName": "verification_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "review_status",
+              "displayName": "review_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewer",
+              "displayName": "reviewer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "review_notes",
+              "displayName": "review_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "verified_at",
+              "displayName": "verified_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewed_at",
+              "displayName": "reviewed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9df15133-eee1-4dc3-ae79-ef72ee4aa991",
+      "name": "Record Review Decision",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2224,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "REPLACE_WITH_ACCOUNTANT_EMAIL",
+        "subject": "={{ 'STV FINAL REPORT ' + $('Compose Verification Record').item.json.alert_id + ' - review: ' + $json.review_status }}",
+        "emailType": "text",
+        "message": "={{ $('Compose Verification Record').item.json.report_text + '\\n\\nHUMAN REVIEW\\nStatus: ' + $json.review_status + '\\nReviewer: ' + $json.reviewer + '\\nReview date: ' + $json.reviewed_at + '\\nNotes: ' + ($json.review_notes || 'none') }}",
+        "options": {}
+      },
+      "id": "b47ab0da-1ce9-464d-ac52-bb92c685418f",
+      "name": "Send Final Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2448,
+        336
+      ],
+      "webhookId": "9d87fb75-998a-4f59-bf82-f1bed4d34d7a"
+    },
+    {
+      "parameters": {
+        "sendTo": "REPLACE_WITH_ACCOUNTANT_EMAIL",
+        "subject": "={{ 'STV VERIFIED ' + $('Compose Verification Record').item.json.alert_id + ' - ' + $('Compose Verification Record').item.json.agreement_reference }}",
+        "emailType": "text",
+        "message": "={{ $('Compose Verification Record').item.json.report_text }}",
+        "options": {}
+      },
+      "id": "366e0a92-7408-4ec6-bbdb-1955b343db57",
+      "name": "Send Verified Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1664,
+        400
+      ],
+      "webhookId": "a71af580-f5c6-4257-a1df-e5fe6d768109"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "stv-transaction",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://axelisctrl.github.io"
+        }
+      },
+      "id": "720f9f2a-39f2-42eb-9025-14939fe4ba65",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -304,
+        144
+      ],
+      "webhookId": "aceabbf2-473d-4f3a-b82c-4394947526a8"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "nt-0",
+              "name": "Transaction reference",
+              "type": "string",
+              "value": "={{ String($json.body?.transaction_reference ?? '').trim() }}"
+            },
+            {
+              "id": "nt-1",
+              "name": "Company name",
+              "type": "string",
+              "value": "={{ $json.body?.company_name ?? '' }}"
+            },
+            {
+              "id": "nt-2",
+              "name": "Supplier or customer name",
+              "type": "string",
+              "value": "={{ $json.body?.supplier_name ?? '' }}"
+            },
+            {
+              "id": "nt-3",
+              "name": "Transaction description",
+              "type": "string",
+              "value": "={{ $json.body?.description ?? '' }}"
+            },
+            {
+              "id": "nt-4",
+              "name": "Agreement reference",
+              "type": "string",
+              "value": "={{ String($json.body?.agreement_reference ?? '').trim() }}"
+            },
+            {
+              "id": "nt-5",
+              "name": "Transaction amount",
+              "type": "number",
+              "value": "={{ Number($json.body?.transaction_amount ?? 0) }}"
+            },
+            {
+              "id": "nt-6",
+              "name": "Tax amount",
+              "type": "number",
+              "value": "={{ Number($json.body?.tax_amount ?? 0) }}"
+            },
+            {
+              "id": "nt-7",
+              "name": "Currency",
+              "type": "string",
+              "value": "={{ $json.body?.currency ?? '' }}"
+            },
+            {
+              "id": "nt-8",
+              "name": "Transaction date",
+              "type": "string",
+              "value": "={{ $json.body?.transaction_date ?? '' }}"
+            },
+            {
+              "id": "nt-9",
+              "name": "Payment due date",
+              "type": "string",
+              "value": "={{ $json.body?.payment_due_date ?? '' }}"
+            },
+            {
+              "id": "nt-10",
+              "name": "Transaction type",
+              "type": "string",
+              "value": "={{ $json.body?.transaction_type ?? 'Other' }}"
+            },
+            {
+              "id": "nt-11",
+              "name": "Payment method",
+              "type": "string",
+              "value": "={{ $json.body?.payment_method ?? '' }}"
+            },
+            {
+              "id": "nt-12",
+              "name": "Accounting account or category",
+              "type": "string",
+              "value": "={{ $json.body?.account_category ?? '' }}"
+            },
+            {
+              "id": "nt-13",
+              "name": "Submitted by",
+              "type": "string",
+              "value": "={{ $json.body?.submitted_by || 'website' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c10",
+      "name": "Normalize Webhook Transaction",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -32,
+        752
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json['Transaction reference'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $json['Agreement reference'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $json['Currency'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $json['Transaction date'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ Number.isFinite($json['Transaction amount']) && $json['Transaction amount'] > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c11",
+      "name": "Has Required Transaction Fields?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        192,
+        816
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ubWHKR1xq17lnuzD",
+          "cachedResultName": "stv_transactions"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "transaction_reference",
+              "keyValue": "={{ $json['Transaction reference'] }}"
+            }
+          ]
+        },
+        "limit": 1
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c13",
+      "name": "Check Existing Transaction",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        416,
+        720
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.transaction_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c14",
+      "name": "Transaction Already Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        640,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"DUPLICATE_TRANSACTION\", \"message\": \"A transaction with this reference was already submitted. It was not stored again.\", \"transaction_reference\": $('Normalize Webhook Transaction').first().json['Transaction reference'], \"existing_transaction_id\": $json.transaction_id, \"existing_status\": $json.status } }}",
+        "options": {
+          "responseCode": 409
+        }
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c15",
+      "name": "Respond Duplicate Transaction",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        864,
+        624
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $('Normalize Webhook Transaction').first().json }];"
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c16",
+      "name": "Restore Transaction Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        816
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"INVALID_REQUEST\", \"message\": \"transaction_reference, agreement_reference, currency, transaction_date and an amount greater than zero are required. No transaction was stored.\" } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c12",
+      "name": "Respond Invalid Transaction",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        416,
+        912
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first();\nconst body = item.json.body || {};\nconst out = { json: item.json, binary: item.binary || {} };\nif (body.agreement_file_base64 && Object.keys(out.binary).length === 0) {\n  const name = String(body.agreement_filename || 'agreement.pdf');\n  const buf = Buffer.from(String(body.agreement_file_base64), 'base64');\n  out.binary = { agreement_file: await this.helpers.prepareBinaryData(buf, name, 'application/pdf') };\n}\nreturn [out];"
+      },
+      "id": "39a9fa75-43e0-424a-b9c1-80ad926f30e3",
+      "name": "Decode PDF Upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "stv-review-decision",
+        "options": {}
+      },
+      "id": "a0dd08fb-fa7e-4df4-850e-a36ceb2a6bc8",
+      "name": "Review Decision Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -304,
+        1120
+      ],
+      "webhookId": "17e866f9-65b3-4507-b248-7d78adf81e43"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rd-0",
+              "name": "alert_id",
+              "type": "string",
+              "value": "={{ String($json.body?.alert_id ?? '').trim() }}"
+            },
+            {
+              "id": "rd-1",
+              "name": "review_status",
+              "type": "string",
+              "value": "={{ ['APPROVED','REJECTED','ADDITIONAL INFORMATION REQUIRED','CORRECTIVE ACTION REQUESTED'].includes(String($json.body?.decision ?? '').toUpperCase()) ? String($json.body.decision).toUpperCase() : 'PENDING REVIEW' }}"
+            },
+            {
+              "id": "rd-2",
+              "name": "reviewer",
+              "type": "string",
+              "value": "={{ String($json.body?.reviewer ?? '').trim() }}"
+            },
+            {
+              "id": "rd-3",
+              "name": "review_notes",
+              "type": "string",
+              "value": "={{ String($json.body?.notes ?? '') }}"
+            },
+            {
+              "id": "rd-4",
+              "name": "reviewed_at",
+              "type": "string",
+              "value": "={{ $now.toISO() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "32c4cb8b-8064-465f-bd5b-f57a47c39a7c",
+      "name": "Normalize Review Decision",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -32,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "stv_verifications",
+          "mode": "id",
+          "value": "frxYgbyZCtjGFHsb"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "alert_id",
+              "keyValue": "={{ $json.alert_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "alert_id",
+              "id": "alert_id",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "review_status",
+              "id": "review_status",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "reviewer",
+              "id": "reviewer",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "review_notes",
+              "id": "review_notes",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "reviewed_at",
+              "id": "reviewed_at",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "review_notes": "={{ $json.review_notes }}",
+            "review_status": "={{ $json.review_status }}",
+            "reviewed_at": "={{ $json.reviewed_at }}",
+            "reviewer": "={{ $json.reviewer }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "2b37461f-ebb1-4d9d-a40b-b81ba8289b2d",
+      "name": "Save Review Decision",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        192,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "REPLACE_WITH_ACCOUNTANT_EMAIL",
+        "subject": "={{ 'STV REVIEW ' + $('Normalize Review Decision').item.json.alert_id + ' - ' + $('Normalize Review Decision').item.json.review_status }}",
+        "emailType": "text",
+        "message": "={{ 'Alert: ' + $('Normalize Review Decision').item.json.alert_id + '\\nDecision: ' + $('Normalize Review Decision').item.json.review_status + '\\nReviewer: ' + $('Normalize Review Decision').item.json.reviewer + '\\nDate: ' + $('Normalize Review Decision').item.json.reviewed_at + '\\nNotes: ' + ($('Normalize Review Decision').item.json.review_notes || 'none') }}",
+        "options": {}
+      },
+      "id": "5a98cf9c-b6bc-466d-a014-887faa88fa7e",
+      "name": "Send Review Outcome",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        416,
+        1120
+      ],
+      "webhookId": "85856a47-84d1-4b81-858c-7f698d49def2"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Normalize Agreement Fields": {
+      "main": [
+        [
+          {
+            "node": "Has Required Agreement Fields?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Required Agreement Fields?": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate Agreement",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid Agreement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate Agreement": {
+      "main": [
+        [
+          {
+            "node": "Agreement Already Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agreement Already Exists?": {
+      "main": [
+        [
+          {
+            "node": "Respond Duplicate Agreement",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Restore Agreement Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Agreement Input": {
+      "main": [
+        [
+          {
+            "node": "Extract Document Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Document Text": {
+      "main": [
+        [
+          {
+            "node": "Extract Contract Terms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Contract Terms": {
+      "main": [
+        [
+          {
+            "node": "Build Source Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Extraction Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Contract Terms",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Source Record": {
+      "main": [
+        [
+          {
+            "node": "Store Source Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Source Record": {
+      "main": [
+        [
+          {
+            "node": "Respond Agreement Stored",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agreement Upload Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Agreement Fields",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Decode PDF Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Transaction Record": {
+      "main": [
+        [
+          {
+            "node": "Store Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Transaction": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate Transactions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate Transactions": {
+      "main": [
+        [
+          {
+            "node": "Find Source Agreement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Source Agreement": {
+      "main": [
+        [
+          {
+            "node": "Match and Compare",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match and Compare": {
+      "main": [
+        [
+          {
+            "node": "Explain Findings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explain Findings": {
+      "main": [
+        [
+          {
+            "node": "Compose Verification Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Explanation Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Explain Findings",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Verification Record": {
+      "main": [
+        [
+          {
+            "node": "Store Verification Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Verification Result": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        [
+          {
+            "node": "Update Transaction Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Transaction Status": {
+      "main": [
+        [
+          {
+            "node": "Needs Accountant Review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Accountant Review?": {
+      "main": [
+        [
+          {
+            "node": "Send Review Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Verified Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Review Request": {
+      "main": [
+        [
+          {
+            "node": "Accountant Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accountant Review": {
+      "main": [
+        [
+          {
+            "node": "Record Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Review Decision": {
+      "main": [
+        [
+          {
+            "node": "Send Final Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Webhook Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Webhook Transaction": {
+      "main": [
+        [
+          {
+            "node": "Has Required Transaction Fields?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Required Transaction Fields?": {
+      "main": [
+        [
+          {
+            "node": "Check Existing Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Existing Transaction": {
+      "main": [
+        [
+          {
+            "node": "Transaction Already Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transaction Already Exists?": {
+      "main": [
+        [
+          {
+            "node": "Respond Duplicate Transaction",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Restore Transaction Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Transaction Fields": {
+      "main": [
+        [
+          {
+            "node": "Build Transaction Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decode PDF Upload": {
+      "main": [
+        [
+          {
+            "node": "Normalize Agreement Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Review Decision Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Review Decision": {
+      "main": [
+        [
+          {
+            "node": "Save Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review Decision": {
+      "main": [
+        [
+          {
+            "node": "Send Review Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "b682ec38-9c89-47d9-ade9-3806c1a1c3af",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "nodeGroups": [
+    {
+      "id": "4882b126-a7be-4088-b1ec-ca361a443769",
+      "name": "Capture agreement",
+      "nodeIds": [
+        "b78568a2-2ea7-4204-9c4d-b736718e5479",
+        "7bd1efbf-67c3-4fe7-9de4-2677a9a1e845",
+        "9d33d20e-c4cb-4987-b7ba-c981c925982f",
+        "82e8e90a-d5e7-45a3-add2-75c1914e6b97",
+        "cb88c794-e991-4eb3-af03-97a981fdc040",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c09"
+      ],
+      "description": "Reads the uploaded PDF, extracts the contract terms and saves them as the source record"
+    },
+    {
+      "id": "f5af8dac-ba08-4a9e-86a3-0e6b21543c5e",
+      "name": "Record transaction",
+      "nodeIds": [
+        "ea925bcd-65e4-40cf-856f-73e1aeca94fa",
+        "6a90f885-c0d8-4572-b49a-efaaa50a8135",
+        "bede41a8-c940-411a-b33b-d5bce72c956f",
+        "56be7917-a724-4e94-ae77-a15ebaef4420"
+      ],
+      "description": "Saves the submitted transaction as PENDING VERIFICATION and looks up its source agreement"
+    },
+    {
+      "id": "798ce0ad-ef0e-4120-9184-ffc79a63f111",
+      "name": "Compare and alert",
+      "nodeIds": [
+        "7343bd30-2dbb-4324-8aa4-e4ef4c56d086",
+        "f1d3d10a-9b5d-4d0b-98d1-6cef3383700c",
+        "1d241284-51ae-4a2b-a2ef-644043cf039f",
+        "a5820d1d-ab57-427f-848b-2cdd0c009b8b",
+        "cba3f1b7-f82f-46ce-b70b-4d3e1f5209b5",
+        "c9c1f3dd-3b9a-417f-9f74-6bb0efc29b2f",
+        "34019eea-e3ae-425a-ac37-9c4e87225d51",
+        "55c6e51c-02b8-4a1d-a48c-b9f88e53cf12"
+      ],
+      "description": "Computes expected vs actual, raises alerts, and logs the result in the audit table"
+    },
+    {
+      "id": "264308e0-8699-49da-bc03-fb13fa1926d3",
+      "name": "Accountant review",
+      "nodeIds": [
+        "23b70662-d8c0-4458-9534-fc35dbaf8bcf",
+        "93ec73b3-dcda-4bf8-aa83-7c923a2d17b6",
+        "9df15133-eee1-4dc3-ae79-ef72ee4aa991",
+        "b47ab0da-1ce9-464d-ac52-bb92c685418f"
+      ],
+      "description": "Emails the findings, waits for the accountant decision, then records it and sends the final report"
+    },
+    {
+      "id": "545fcb73-6f6f-4e39-9198-e06dec299670",
+      "name": "Validate agreement",
+      "nodeIds": [
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c02",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c03",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c04",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c05",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c06",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c07",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c08"
+      ],
+      "description": "Accepts website or form uploads, rejects incomplete or repeated agreement references with a clear JSON reply"
+    },
+    {
+      "id": "803e7d8c-3e1f-4f3e-95df-9f62ad259738",
+      "name": "Validate website transaction",
+      "nodeIds": [
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c10",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c11",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c12",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c13",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c14",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c15",
+        "a1c0f6a2-7b1e-4c55-9d11-0a5e3f6b7c16"
+      ],
+      "description": "Maps website JSON to the form fields, rejects incomplete or repeated transaction references"
+    }
+  ],
+  "id": "O4KM6FSFhNVWSiyy",
+  "tags": []
+}
